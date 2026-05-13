@@ -1,0 +1,371 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// Admin model
+model Admin {
+  id        String   @id @default(uuid())
+  username  String   @unique
+  password  String
+  email     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// User model
+model User {
+  id            String   @id @default(uuid())
+  name          String
+  email         String?  @unique
+  phone         String   @unique
+  avatar        String?
+  role          String   @default("user")
+  isActive      Boolean  @default(true)
+  emailVerified Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  addresses     UserAddress[]
+  orders        Order[]
+  reviews       Review[]
+}
+
+// User addresses (separate table for array field)
+model UserAddress {
+  id        String  @id @default(uuid())
+  userId    String
+  street    String
+  city      String
+  state     String
+  zipCode   String
+  country   String
+  isDefault Boolean @default(false)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Product model
+model Product {
+  id               String          @id @default(uuid())
+  name             String
+  name_en          String
+  price            Float
+  oldPrice         Float?
+  image            String?
+  imageAlt         String?
+  images           String          // JSON array
+  imageAlts        String?         // JSON array
+  galleryImages     String?         // JSON array
+  galleryImageAlts  String?         // JSON array
+  mainImageIndex   Int             @default(0)
+  category         String
+  subcategory      String?
+  rating           Float           @default(0)
+  reviewCount      Int             @default(0)
+  weight           String?
+  inStock          Boolean         @default(true)
+  description      String?
+  description_en   String?
+  details          String?
+  tags             String?         // JSON array
+  hasVariants      Boolean         @default(false)
+  seoTitle         String?
+  seoDescription   String?
+  seoKeywords      String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  variants         ProductVariant[]
+  dealProducts     DealProduct[]
+  orderItems       OrderItem[]
+  reviews          Review[]
+}
+
+// Product variants (separate table for array field)
+model ProductVariant {
+  id        String   @id @default(uuid())
+  productId String
+  name      String
+  name_en   String?
+  price     Float
+  oldPrice  Float?
+  inStock   Boolean  @default(true)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+// Category model
+model Category {
+  id           String   @id @default(uuid())
+  name         String   @unique
+  name_en      String   @unique
+  icon         String
+  subcategories String  // JSON array
+  variants     String   // JSON array
+  description  String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// Order model
+model Order {
+  id              String      @id @default(uuid())
+  userId          String
+  orderNumber     String      @unique
+  customerName    String
+  customerPhone   String
+  customerEmail   String?
+  totalAmount     Float
+  deliveryCharge  Float       @default(0)
+  deliveryArea    String?
+  deliveryAreaName String?
+  status          String      @default("pending")
+  shippingAddress String      // JSON object
+  paymentMethod   String
+  paymentStatus   String      @default("pending")
+  notes           String?
+  deliveryDate    DateTime?
+  viewedByAdmin   Boolean     @default(false)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  user            User        @relation(fields: [userId], references: [id])
+  items           OrderItem[]
+}
+
+// Order items (separate table for array field)
+model OrderItem {
+  id        String   @id @default(uuid())
+  orderId   String
+  productId String
+  name      String
+  name_en   String
+  price     Float
+  quantity  Int
+  image     String?
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+// Banner model
+model Banner {
+  id              String    @id @default(uuid())
+  title           String
+  title_en        String?
+  description     String?
+  description_en  String?
+  image           String
+  imageAlt        String?
+  mobileImage     String?
+  mobileImageAlt  String?
+  link            String?
+  position        String    @default("home")
+  order           Int       @default(0)
+  startDate       DateTime?
+  endDate         DateTime?
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+// Blog model
+model Blog {
+  id              String    @id @default(uuid())
+  title           String
+  title_en        String?
+  slug            String    @unique
+  content         String
+  content_en      String?
+  excerpt         String?
+  excerpt_en      String?
+  featuredImage   String?
+  featuredImageAlt String?
+  author          String
+  tags            String?   // JSON array
+  category        String?
+  status          String    @default("draft")
+  publishedAt     DateTime?
+  metaTitle       String?
+  metaDescription String?
+  metaKeywords    String?
+  ogImage         String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+// Deal model
+model Deal {
+  id              String        @id @default(uuid())
+  title           String
+  title_en        String?
+  description     String
+  description_en  String?
+  discountType    String
+  discountValue   Float
+  categories      String?       // JSON array
+  startDate       DateTime
+  endDate         DateTime
+  minOrderValue   Float?
+  maxUses         Int?
+  currentUses     Int           @default(0)
+  code            String?       @unique
+  isActive        Boolean       @default(true)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  products        DealProduct[]
+}
+
+// Deal products (separate table for array field)
+model DealProduct {
+  id        String   @id @default(uuid())
+  dealId    String
+  productId String
+  deal      Deal     @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+// DeliveryArea model
+model DeliveryArea {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  nameEn    String?
+  charge    Float
+  cities    String   // JSON array
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// LandingPage model
+model LandingPage {
+  id                String   @id @default(uuid())
+  title             String
+  title_en          String?
+  slug              String   @unique
+  productId         String?
+  heroImage         String?
+  heroTitle         String
+  heroTitle_en      String?
+  heroSubtitle      String?
+  heroSubtitle_en   String?
+  heroCtaText       String?
+  heroCtaText_en    String?
+  heroCtaLink       String?
+  contentSections   String   // JSON array
+  features          String?  // JSON array
+  testimonials      String?  // JSON array
+  faq               String?  // JSON array
+  enableCheckout    Boolean  @default(false)
+  checkoutTitle     String?
+  checkoutTitle_en  String?
+  checkoutSubtitle  String?
+  checkoutSubtitle_en String?
+  customPrice       Float?
+  discountPrice     Float?
+  showQuantity      Boolean  @default(false)
+  defaultQuantity   Int      @default(1)
+  seoTitle          String?
+  seoDescription    String?
+  seoKeywords       String?
+  status            String   @default("draft")
+  publishedAt       DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+// Message model
+model Message {
+  id        String   @id @default(uuid())
+  name      String
+  email     String
+  phone     String
+  subject   String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Newsletter model
+model Newsletter {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  isActive      Boolean  @default(true)
+  subscribedAt  DateTime @default(now())
+  viewedByAdmin Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// PageSEO model
+model PageSEO {
+  id              String   @id @default(uuid())
+  pagePath        String   @unique
+  pageName        String
+  metaTitle       String
+  metaDescription String
+  metaKeywords    String?
+  ogTitle         String?
+  ogDescription   String?
+  ogImage         String?
+  twitterCard     String   @default("summary_large_image")
+  canonicalUrl    String?
+  robots          String   @default("index, follow")
+  structuredData  String?  // JSON string
+  customHeadTags  String?
+  status          String   @default("active")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// Review model
+model Review {
+  id        String   @id @default(uuid())
+  productId String
+  userId    String
+  userName  String
+  rating    Int
+  comment   String
+  createdAt DateTime @default(now())
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, userId])
+}
+
+// Settings model
+model Settings {
+  id                         String   @id @default(uuid())
+  siteName                   String   @default("NextGen FarmingBD")
+  siteNameEn                 String   @default("NextGen FarmingBD")
+  siteDescription            String?
+  siteDescriptionEn          String?
+  logo                       String?
+  favicon                    String?
+  bannerImage                String   @default("")
+  contactEmail               String   @default("info@nextgenfarmingbd.com")
+  contactPhone               String   @default("+8801XXXXXXXXX")
+  contactAddress             String?
+  socialFacebook             String?
+  socialInstagram            String?
+  socialTwitter              String?
+  socialYoutube              String?
+  currency                   String   @default("BDT")
+  currencySymbol             String   @default("৳")
+  taxRate                    Float    @default(0)
+  shippingCostInsideDhaka    Float    @default(60)
+  shippingCostOutsideDhaka   Float    @default(150)
+  freeShippingThreshold      Float    @default(5000)
+  maintenanceMode            Boolean  @default(false)
+  maintenanceMessage         String   @default("We are currently under maintenance. Please check back later.")
+  seoTitle                   String?
+  seoDescription             String?
+  seoKeywords                String?
+  tickerMessages             String?  // JSON array
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+}

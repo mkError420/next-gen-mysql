@@ -1,37 +1,34 @@
 import { NextRequest, NextResponse } from 'next/server';
-import mongoose from 'mongoose';
-import Settings from '@/lib/models/Settings';
-
-const MONGODB_URI = "mongodb://mkrabbanicse_db_user:nobinislam420%40%23%24@ac-ru22zib-shard-00-00.g2korqj.mongodb.net:27017,ac-ru22zib-shard-00-01.g2korqj.mongodb.net:27017,ac-ru22zib-shard-00-02.g2korqj.mongodb.net:27017/nextgenfarming?ssl=true&replicaSet=atlas-jstves-shard-0&authSource=admin&retryWrites=true&w=majority&appName=Cluster0";
+import { prisma } from '@/lib/prisma';
 
 export async function GET(request: NextRequest) {
   try {
-    await mongoose.connect(MONGODB_URI);
-    
     // Get the first (and only) settings document, or create default one if it doesn't exist
-    let settings = await Settings.findOne();
+    let settings = await prisma.settings.findFirst();
     
     if (!settings) {
       // Create default settings
-      settings = new Settings({
-        siteName: 'NextGen FarmingBD',
-        siteNameEn: 'NextGen FarmingBD',
-        contactEmail: 'info@nextgenfarmingbd.com',
-        contactPhone: '+8801XXXXXXXXX',
-        currency: 'BDT',
-        currencySymbol: '৳',
-        shippingCost: 60,
-        freeShippingThreshold: 1500,
-        bannerImage: ''
+      settings = await prisma.settings.create({
+        data: {
+          siteName: 'NextGen FarmingBD',
+          siteNameEn: 'NextGen FarmingBD',
+          contactEmail: 'info@nextgenfarmingbd.com',
+          contactPhone: '+8801XXXXXXXXX',
+          currency: 'BDT',
+          currencySymbol: '৳',
+          shippingCostInsideDhaka: 60,
+          shippingCostOutsideDhaka: 150,
+          freeShippingThreshold: 5000,
+          bannerImage: '',
+          tickerMessages: JSON.stringify([
+            'প্রথম অর্ডারে ১০% ডিসকাউন্ট! কোড: NEXTGEN10',
+            'সারা বাংলাদেশে ফ্রি ডেলিভারি (মিনিমাম ১৫০০/- অর্ডার)',
+            '৫০% পর্যন্ত ছাড় সীমিত সময়ের জন্য',
+            '১০০% খাঁটি পণ্যের নিশ্চয়তা বা টাকা ফেরত',
+            'refer your friends and get rewards'
+          ])
+        }
       });
-      await settings.save();
-    } else {
-      // If bannerImage field doesn't exist in the document, add it and save
-      if (settings.bannerImage === undefined || settings.bannerImage === null) {
-        console.log('Initializing bannerImage field in existing document');
-        settings.bannerImage = '';
-        await settings.save();
-      }
     }
     
     console.log('Fetched settings:', settings);
@@ -47,19 +44,20 @@ export async function GET(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   try {
-    await mongoose.connect(MONGODB_URI);
-    
     const settingsData = await request.json();
     
     console.log('Updating settings with data:', settingsData);
     console.log('Banner image in request:', settingsData.bannerImage);
     console.log('Ticker messages in request:', settingsData.tickerMessages);
     
-    // Use findOneAndUpdate with upsert to ensure bannerImage is saved
-    const settings = await Settings.findOneAndUpdate(
-      {}, // Find any document (there should only be one)
-      {
-        $set: {
+    // Get existing settings
+    let settings = await prisma.settings.findFirst();
+    
+    if (settings) {
+      // Update existing settings
+      settings = await prisma.settings.update({
+        where: { id: settings.id },
+        data: {
           siteName: settingsData.siteName,
           siteNameEn: settingsData.siteNameEn,
           siteDescription: settingsData.siteDescription,
@@ -85,15 +83,18 @@ export async function PUT(request: NextRequest) {
           seoTitle: settingsData.seoTitle,
           seoDescription: settingsData.seoDescription,
           seoKeywords: settingsData.seoKeywords,
-          tickerMessages: settingsData.tickerMessages
+          tickerMessages: settingsData.tickerMessages ? JSON.stringify(settingsData.tickerMessages) : settings.tickerMessages
         }
-      },
-      {
-        upsert: true,
-        new: true,
-        setDefaultsOnInsert: true
-      }
-    );
+      });
+    } else {
+      // Create new settings if none exist
+      settings = await prisma.settings.create({
+        data: {
+          ...settingsData,
+          tickerMessages: settingsData.tickerMessages ? JSON.stringify(settingsData.tickerMessages) : JSON.stringify([])
+        }
+      });
+    }
     
     console.log('Settings saved successfully:', settings);
     console.log('Banner image after save:', settings.bannerImage);

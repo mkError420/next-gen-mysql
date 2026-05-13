@@ -1,13 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import mongoose from 'mongoose';
-import Product from '@/lib/models/Product';
-
-const MONGODB_URI = "mongodb://mkrabbanicse_db_user:nobinislam420%40%23%24@ac-ru22zib-shard-00-00.g2korqj.mongodb.net:27017,ac-ru22zib-shard-00-01.g2korqj.mongodb.net:27017,ac-ru22zib-shard-00-02.g2korqj.mongodb.net:27017/nextgenfarming?ssl=true&replicaSet=atlas-jstves-shard-0&authSource=admin&retryWrites=true&w=majority&appName=Cluster0";
+import { prisma } from '@/lib/prisma';
 
 export async function GET(request: NextRequest) {
   try {
-    await mongoose.connect(MONGODB_URI);
-    
     const { searchParams } = new URL(request.url);
     const category = searchParams.get('category');
     const subcategory = searchParams.get('subcategory');
@@ -18,7 +13,13 @@ export async function GET(request: NextRequest) {
 
     if (id) {
       // Get single product by ID
-      const product = await Product.findById(id);
+      const product = await prisma.product.findUnique({
+        where: { id },
+        include: {
+          variants: true,
+          reviews: true
+        }
+      });
       
       if (!product) {
         return NextResponse.json({ error: 'Product not found' }, { status: 404 });
@@ -28,33 +29,36 @@ export async function GET(request: NextRequest) {
     }
 
     // Build query
-    let query: any = {};
+    const where: any = {};
 
     if (category) {
-      query.category = category;
+      where.category = category;
     }
 
     if (subcategory) {
-      query.subcategory = subcategory;
+      where.subcategory = subcategory;
     }
 
     if (search) {
-      query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { name_en: { $regex: search, $options: 'i' } },
-        { tags: { $in: [new RegExp(search, 'i')] } }
+      where.OR = [
+        { name: { contains: search, mode: 'insensitive' } },
+        { name_en: { contains: search, mode: 'insensitive' } },
+        { tags: { contains: search, mode: 'insensitive' } }
       ];
     }
 
-    let queryBuilder = Product.find(query).sort({ createdAt: -1 });
-    
-    if (limit) {
-      queryBuilder = queryBuilder.limit(limit);
-    }
-    
-    const products = await queryBuilder.skip(offset);
-
-    const total = await Product.countDocuments(query);
+    const [products, total] = await Promise.all([
+      prisma.product.findMany({
+        where,
+        include: {
+          variants: true
+        },
+        orderBy: { createdAt: 'desc' },
+        take: limit,
+        skip: offset
+      }),
+      prisma.product.count({ where })
+    ]);
 
     return NextResponse.json({ 
       products,
@@ -73,8 +77,6 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    await mongoose.connect(MONGODB_URI);
-    
     const productData = await request.json();
     
     // Validate required fields
@@ -108,8 +110,22 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'At least one image is required' }, { status: 400 });
     }
 
-    const product = new Product(productData);
-    await product.save();
+    // Convert arrays to JSON strings for storage
+    const data = {
+      ...productData,
+      images: JSON.stringify(productData.images),
+      imageAlts: productData.imageAlts ? JSON.stringify(productData.imageAlts) : null,
+      galleryImages: productData.galleryImages ? JSON.stringify(productData.galleryImages) : null,
+      galleryImageAlts: productData.galleryImageAlts ? JSON.stringify(productData.galleryImageAlts) : null,
+      tags: productData.tags ? JSON.stringify(productData.tags) : null
+    };
+
+    const product = await prisma.product.create({
+      data,
+      include: {
+        variants: true
+      }
+    });
     
     return NextResponse.json(product, { status: 201 });
   } catch (error: any) {

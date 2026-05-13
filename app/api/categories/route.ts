@@ -1,20 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import mongoose from 'mongoose';
-import Category from '@/lib/models/Category';
-
-const MONGODB_URI = "mongodb://mkrabbanicse_db_user:nobinislam420%40%23%24@ac-ru22zib-shard-00-00.g2korqj.mongodb.net:27017,ac-ru22zib-shard-00-01.g2korqj.mongodb.net:27017,ac-ru22zib-shard-00-02.g2korqj.mongodb.net:27017/nextgenfarming?ssl=true&replicaSet=atlas-jstves-shard-0&authSource=admin&retryWrites=true&w=majority&appName=Cluster0";
+import { prisma } from '@/lib/prisma';
 
 export async function GET(request: NextRequest) {
   try {
-    await mongoose.connect(MONGODB_URI);
-    
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     const name_en = searchParams.get('name_en');
 
     if (id) {
       // Get single category by ID
-      const category = await Category.findById(id);
+      const category = await prisma.category.findUnique({
+        where: { id }
+      });
       if (!category) {
         return NextResponse.json({ error: 'Category not found' }, { status: 404 });
       }
@@ -23,14 +20,19 @@ export async function GET(request: NextRequest) {
 
     if (name_en) {
       // Get single category by name_en
-      const category = await Category.findOne({ name_en });
+      const category = await prisma.category.findUnique({
+        where: { name_en }
+      });
       if (!category) {
         return NextResponse.json({ error: 'Category not found' }, { status: 404 });
       }
       return NextResponse.json({ category });
     }
 
-    const categories = await Category.find({ isActive: true }).sort({ name: 1 });
+    const categories = await prisma.category.findMany({
+      where: { isActive: true },
+      orderBy: { name: 'asc' }
+    });
 
     return NextResponse.json({ categories });
   } catch (error) {
@@ -40,8 +42,6 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    await mongoose.connect(MONGODB_URI);
-    
     const categoryData = await request.json();
     
     // Validate required fields
@@ -52,8 +52,16 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const category = new Category(categoryData);
-    await category.save();
+    // Convert arrays to JSON strings for storage
+    const data = {
+      ...categoryData,
+      subcategories: categoryData.subcategories ? JSON.stringify(categoryData.subcategories) : '[]',
+      variants: categoryData.variants ? JSON.stringify(categoryData.variants) : '[]'
+    };
+
+    const category = await prisma.category.create({
+      data
+    });
     
     return NextResponse.json(category, { status: 201 });
   } catch (error) {
@@ -63,8 +71,6 @@ export async function POST(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   try {
-    await mongoose.connect(MONGODB_URI);
-    
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     const updateData = await request.json();
@@ -74,12 +80,24 @@ export async function PUT(request: NextRequest) {
     }
 
     // Check if category exists
-    const category = await Category.findById(id);
+    const category = await prisma.category.findUnique({
+      where: { id }
+    });
     if (!category) {
       return NextResponse.json({ error: 'Category not found' }, { status: 404 });
     }
 
-    const updatedCategory = await Category.findByIdAndUpdate(id, updateData, { new: true });
+    // Convert arrays to JSON strings for storage
+    const data = {
+      ...updateData,
+      subcategories: updateData.subcategories ? JSON.stringify(updateData.subcategories) : category.subcategories,
+      variants: updateData.variants ? JSON.stringify(updateData.variants) : category.variants
+    };
+
+    const updatedCategory = await prisma.category.update({
+      where: { id },
+      data
+    });
     
     return NextResponse.json(updatedCategory);
   } catch (error) {
@@ -89,8 +107,6 @@ export async function PUT(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    await mongoose.connect(MONGODB_URI);
-    
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
 
@@ -99,12 +115,16 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Check if category exists
-    const category = await Category.findById(id);
+    const category = await prisma.category.findUnique({
+      where: { id }
+    });
     if (!category) {
       return NextResponse.json({ error: 'Category not found' }, { status: 404 });
     }
 
-    await Category.findByIdAndDelete(id);
+    await prisma.category.delete({
+      where: { id }
+    });
     
     return NextResponse.json({ message: 'Category deleted successfully' });
   } catch (error) {

@@ -1,13 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import mongoose from 'mongoose';
-import Order from '@/lib/models/Order';
-
-const MONGODB_URI = "mongodb://mkrabbanicse_db_user:nobinislam420%40%23%24@ac-ru22zib-shard-00-00.g2korqj.mongodb.net:27017,ac-ru22zib-shard-00-01.g2korqj.mongodb.net:27017,ac-ru22zib-shard-00-02.g2korqj.mongodb.net:27017/nextgenfarming?ssl=true&replicaSet=atlas-jstves-shard-0&authSource=admin&retryWrites=true&w=majority&appName=Cluster0";
+import { prisma } from '@/lib/prisma';
 
 export async function GET(request: NextRequest) {
   try {
-    await mongoose.connect(MONGODB_URI);
-    
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     const userId = searchParams.get('userId');
@@ -18,7 +13,13 @@ export async function GET(request: NextRequest) {
 
     // If ID is provided, fetch single order
     if (id) {
-      const order = await Order.findById(id);
+      const order = await prisma.order.findUnique({
+        where: { id },
+        include: {
+          items: true,
+          user: true
+        }
+      });
       if (!order) {
         return NextResponse.json({ error: 'Order not found' }, { status: 404 });
       }
@@ -26,26 +27,33 @@ export async function GET(request: NextRequest) {
     }
 
     // Build query for multiple orders
-    let query: any = {};
+    const where: any = {};
     
     if (userId) {
-      query.userId = userId;
+      where.userId = userId;
     }
     
     if (customerPhone) {
-      query.customerPhone = customerPhone;
+      where.customerPhone = customerPhone;
     }
     
     if (status) {
-      query.status = status;
+      where.status = status;
     }
 
-    const orders = await Order.find(query)
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .skip(offset);
-
-    const total = await Order.countDocuments(query);
+    const [orders, total] = await Promise.all([
+      prisma.order.findMany({
+        where,
+        include: {
+          items: true,
+          user: true
+        },
+        orderBy: { createdAt: 'desc' },
+        take: limit,
+        skip: offset
+      }),
+      prisma.order.count({ where })
+    ]);
 
     return NextResponse.json({ 
       orders,
@@ -64,8 +72,6 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    await mongoose.connect(MONGODB_URI);
-    
     const orderData = await request.json();
     
     console.log('Received order data:', JSON.stringify(orderData, null, 2));
@@ -93,12 +99,35 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Order must contain at least one item' }, { status: 400 });
     }
 
-    const order = new Order(orderData);
-    await order.save();
+    // Convert shippingAddress to JSON string
+    const data = {
+      ...orderData,
+      shippingAddress: JSON.stringify(orderData.shippingAddress)
+    };
 
-    console.log('Order created successfully:', order._id);
+    const order = await prisma.order.create({
+      data: {
+        ...data,
+        items: {
+          create: orderData.items.map((item: any) => ({
+            productId: item.productId,
+            name: item.name,
+            name_en: item.name_en,
+            price: item.price,
+            quantity: item.quantity,
+            image: item.image
+          }))
+        }
+      },
+      include: {
+        items: true,
+        user: true
+      }
+    });
+
+    console.log('Order created successfully:', order.id);
     console.log('Delivery charge saved:', order.deliveryCharge);
-    return NextResponse.json(order.toObject(), { status: 201 });
+    return NextResponse.json(order, { status: 201 });
   } catch (error: any) {
     console.error('Error creating order:', error);
     console.error('Error details:', {
@@ -115,8 +144,6 @@ export async function POST(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   try {
-    await mongoose.connect(MONGODB_URI);
-    
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     
@@ -126,11 +153,20 @@ export async function PUT(request: NextRequest) {
     
     const updateData = await request.json();
     
-    const order = await Order.findByIdAndUpdate(
-      id,
-      { $set: updateData },
-      { new: true, runValidators: true }
-    );
+    // Convert shippingAddress to JSON string if provided
+    const data = {
+      ...updateData,
+      shippingAddress: updateData.shippingAddress ? JSON.stringify(updateData.shippingAddress) : undefined
+    };
+
+    const order = await prisma.order.update({
+      where: { id },
+      data,
+      include: {
+        items: true,
+        user: true
+      }
+    });
     
     if (!order) {
       return NextResponse.json({ error: 'Order not found' }, { status: 404 });
@@ -139,18 +175,12 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json(order);
   } catch (error: any) {
     console.error('Error updating order:', error);
-    if (error.name === 'ValidationError') {
-      const messages = Object.values(error.errors).map((e: any) => e.message).join(', ');
-      return NextResponse.json({ error: messages }, { status: 400 });
-    }
     return NextResponse.json({ error: 'Failed to update order' }, { status: 500 });
   }
 }
 
 export async function DELETE(request: NextRequest) {
   try {
-    await mongoose.connect(MONGODB_URI);
-    
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     
@@ -158,7 +188,9 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Order ID is required' }, { status: 400 });
     }
     
-    const order = await Order.findByIdAndDelete(id);
+    const order = await prisma.order.delete({
+      where: { id }
+    });
     
     if (!order) {
       return NextResponse.json({ error: 'Order not found' }, { status: 404 });
